@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06130f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SkyPeek">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>SkyPeek Radar</title>
+<style>
+:root{color-scheme:dark;--bg:#06130f;--panel:#0b211a;--green:#55f5a1;--muted:#83a995;--line:#1d6547}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 25%,#0b241a 0,#06130f 60%);color:#e5fff0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom);overflow-x:hidden}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 2px 8px}h1{font-size:21px;letter-spacing:2px;margin:0;color:#d9ffea}h1 span{color:var(--green)}.status{font-size:11px;color:var(--muted);text-align:right}.status strong{display:block;color:var(--green);font-size:12px}
+main{max-width:680px;margin:auto}.radar-wrap{position:relative;width:min(92vw,560px);aspect-ratio:1;margin:8px auto 14px;border-radius:50%;background:radial-gradient(circle,#0a2b1d 0%,#071d15 65%,#06150f 100%);box-shadow:0 0 0 1px #1c6547,0 0 35px #0a6a3d33,inset 0 0 45px #000b;overflow:hidden}
+canvas{width:100%;height:100%;display:block;touch-action:manipulation}
+.radar-sweep{position:absolute;inset:0;border-radius:50%;pointer-events:none;background:conic-gradient(from 0deg,transparent 0deg,transparent 300deg,rgba(71,255,153,.02) 330deg,rgba(71,255,153,.22) 358deg,rgba(71,255,153,.5) 360deg);animation:spin 5s linear infinite;mix-blend-mode:screen}
+@keyframes spin{to{transform:rotate(360deg)}}
+.center-dot{position:absolute;width:7px;height:7px;background:#d8ffe9;border:1px solid #51f59c;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 12px #55f5a1;pointer-events:none}
+.controls{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:#0a2019;border:1px solid #194b36;border-radius:16px;padding:13px 15px}
+.control-label{font-size:11px;letter-spacing:1.3px;color:var(--muted);text-transform:uppercase}.range-value{font-size:25px;font-weight:700;color:var(--green);font-variant-numeric:tabular-nums}
+.dial{width:154px;height:42px;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}.dial button{flex:0 0 38px;height:38px;border:1px solid #285a42;border-radius:50%;background:#10291f;color:#a6c9b5;font-size:11px}.dial button.active{background:#55f5a1;color:#052015;border-color:#55f5a1;font-weight:800;box-shadow:0 0 14px #55f5a155}
+.info-row{display:flex;justify-content:space-between;gap:10px;padding:12px 4px;color:var(--muted);font-size:12px}.info-row b{color:#dfffea}.bottom{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.action{border:1px solid #24553e;background:#0b211a;color:#c9f8dc;padding:12px;border-radius:12px;font-weight:600}.action:active{background:#153b2a}
+.hint{text-align:center;color:#709681;font-size:11px;margin:10px 0 16px}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;padding:12px;z-index:5}.modal.open{display:flex}.sheet{width:min(100%,560px);background:#0b211a;border:1px solid #286044;border-radius:20px;padding:18px;box-shadow:0 -10px 50px #0008}.sheet-head{display:flex;justify-content:space-between;align-items:center}.sheet h2{margin:0;color:var(--green);font-size:22px}.close{background:#173629;border:0;color:white;border-radius:50%;width:34px;height:34px;font-size:20px}.details{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}.detail{background:#102a20;border-radius:12px;padding:12px}.detail small{display:block;color:#83a995;font-size:10px;text-transform:uppercase;letter-spacing:1px}.detail b{display:block;font-size:18px;margin-top:4px}.raw{font-size:11px;color:#83a995;line-height:1.6;overflow-wrap:anywhere}
+@media(min-width:650px){body{padding-top:18px}.radar-wrap{width:min(75vw,560px)}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>SKY<span>PEEK</span></h1><div class="status"><strong id="connection">VERBINDE…</strong><span id="lastupdate">Warte auf Standort</span></div></header>
+<div class="radar-wrap" id="radarWrap"><canvas id="radar" aria-label="Flugzeugradar"></canvas><div class="radar-sweep"></div><div class="center-dot"></div></div>
+<section class="controls">
+ <div><div class="control-label">Radarreichweite</div><div class="range-value"><span id="rangeText">25</span> <small style="font-size:12px;color:#83a995">NM</small></div></div>
+ <div class="dial" id="dial" aria-label="Reichweite wählen"></div>
+</section>
+<div class="info-row"><span><b id="aircraftCount">0</b> Flugzeuge erfasst</span><span id="locationText">Standort wird ermittelt…</span></div>
+<div class="bottom"><button class="action" id="locate">⌖ Standort aktualisieren</button><button class="action" id="refresh">↻ Jetzt aktualisieren</button></div>
+<p class="hint">Nord ist oben · Radarstrahl rotiert · Flugzeuge antippen für Details</p>
+</main>
+<div class="modal" id="modal"><div class="sheet"><div class="sheet-head"><h2 id="modalCallsign">Flugzeug</h2><button class="close" id="close">×</button></div><div class="details" id="details"></div><div class="raw" id="raw"></div></div></div>
+<script>
+const ranges=[1,2,5,10,25,50,100], api='https://api.adsb.lol/v2/point/';
+let range=25,center=null,aircraft=[],lastFetch=0,fetching=false,selected=null;
+const canvas=document.getElementById('radar'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+function setStatus(s){$('connection').textContent=s}
+function nmDistance(lat1,lon1,lat2,lon2){const R=6371,rad=x=>x*Math.PI/180;let dLat=rad(lat2-lat1),dLon=rad(lon2-lon1),a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLon/2)**2;return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a))/1.852}
+function project(a){const lat0=center.lat*Math.PI/180,dx=(a.lon-center.lon)*Math.cos(lat0)*60,dy=(a.lat-center.lat)*60;return {x:dx,y:dy,dist:Math.hypot(dx,dy),bearing:(Math.atan2(dx,dy)*180/Math.PI+360)%360}}
+function resize(){const dpr=Math.min(devicePixelRatio||1,2),r=canvas.getBoundingClientRect();canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
+function draw(){const w=canvas.clientWidth,h=canvas.clientHeight,cx=w/2,cy=h/2,R=Math.min(w,h)*.465;ctx.clearRect(0,0,w,h);
+ ctx.strokeStyle='rgba(83,235,145,.33)';ctx.lineWidth=1;
+ for(let i=1;i<=4;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/4,0,Math.PI*2);ctx.stroke()}
+ ctx.beginPath();ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.stroke();
+ ctx.fillStyle='rgba(160,220,180,.7)';ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillText('N',cx,13);ctx.fillText('S',cx,h-5);ctx.fillText('W',10,cy+4);ctx.fillText('E',w-10,cy+4);
+ for(let i=1;i<=4;i++){ctx.fillStyle='rgba(147,204,165,.65)';ctx.font='9px system-ui';ctx.textAlign='left';ctx.fillText((range*i/4)+' NM',cx+5,cy-R*i/4+10)}
+ aircraft.forEach(a=>{if(!Number.isFinite(a.lat)||!Number.isFinite(a.lon))return;let p=project(a);if(p.dist>range)return;let x=cx+p.x/range*R,y=cy-p.y/range*R;
+ ctx.save();ctx.translate(x,y);ctx.rotate((Number(a.track)||0)*Math.PI/180);ctx.fillStyle=a===selected?'#fff':'#69ffad';ctx.shadowColor='#55f5a1';ctx.shadowBlur=9;ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(4,5);ctx.lineTo(0,3);ctx.lineTo(-4,5);ctx.closePath();ctx.fill();ctx.restore();
+ let cs=(a.flight||a.hex||'').trim();ctx.fillStyle='#bafbd0';ctx.font='9px system-ui';ctx.textAlign='left';ctx.fillText(cs.slice(0,11),x+7,y-7);
+ ctx.fillStyle='#7fae91';ctx.font='8px system-ui';ctx.fillText((a.alt_baro==='ground'?'GND':(a.alt_baro??'—')+' ft')+' · '+(Math.round(a.track||0))+'°',x+7,y+4);
+ });
+}
+function renderDial(){ $('dial').innerHTML='';ranges.forEach(v=>{let b=document.createElement('button');b.textContent=v;b.className=v===range?'active':'';b.onclick=()=>{range=v;renderDial();$('rangeText').textContent=v;draw();fetchData()};$('dial').append(b)})}
+function fmtAlt(a){return a.alt_baro==='ground'?'Am Boden':Number.isFinite(Number(a.alt_baro))?Math.round(Number(a.alt_baro)).toLocaleString('de-DE')+' ft':'Keine Angabe'}
+function showDetails(a){selected=a;$('modalCallsign').textContent=(a.flight||a.hex||'Unbekannt').trim();let items=[['Höhe',fmtAlt(a)],['Kurs',Number.isFinite(Number(a.track))?Math.round(a.track)+'°':'—'],['Geschwindigkeit',Number.isFinite(Number(a.gs))?Math.round(a.gs)+' kt':'—'],['Entfernung',nmDistance(center.lat,center.lon,a.lat,a.lon).toFixed(1)+' NM'],['ICAO24',a.hex||'—'],['Squawk',a.squawk||'—'],['Vertikalrate',Number.isFinite(Number(a.baro_rate))?a.baro_rate+' ft/min':'—'],['Kategorie',a.category||'—']];
+ $('details').innerHTML=items.map(([k,v])=>`<div class="detail"><small>${k}</small><b>${v}</b></div>`).join('');
+ $('raw').textContent=`Position: ${a.lat?.toFixed(5)}, ${a.lon?.toFixed(5)} · Quelle: adsb.lol`; $('modal').classList.add('open');draw()}
+canvas.addEventListener('click',e=>{if(!center)return;let r=canvas.getBoundingClientRect(),R=Math.min(r.width,r.height)*.465,cx=r.width/2,cy=r.height/2,x=e.clientX-r.left-cx,y=cy-(e.clientY-r.top),best=null,bd=22;aircraft.forEach(a=>{let p=project(a),px=p.x/range*R,py=p.y/range*R,d=Math.hypot(px-x,py-y);if(p.dist<=range&&d<bd){bd=d;best=a}});if(best)showDetails(best)});
+$('close').onclick=()=>$('modal').classList.remove('open');$('modal').onclick=e=>{if(e.target===$('modal'))$('modal').classList.remove('open')};
+async function fetchData(){if(!center||fetching)return;fetching=true;setStatus('AKTUALISIERE…');try{let url=api+center.lat+'/'+center.lon+'/'+range;let res=await fetch(url,{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);let data=await res.json();aircraft=(data.ac||[]).filter(a=>Number.isFinite(a.lat)&&Number.isFinite(a.lon));$('aircraftCount').textContent=aircraft.filter(a=>project(a).dist<=range).length;lastFetch=Date.now();$('lastupdate').textContent='Update '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});setStatus('LIVE · ADS-B');draw()}catch(err){setStatus('DATENFEHLER');$('lastupdate').textContent='API nicht erreichbar';console.error(err)}finally{fetching=false}}
+function setLocation(pos){center={lat:pos.coords.latitude,lon:pos.coords.longitude};$('locationText').textContent=center.lat.toFixed(2)+'°, '+center.lon.toFixed(2)+'°';fetchData()}
+function locate(){if(!navigator.geolocation){setStatus('GPS NICHT VERFÜGBAR');return}setStatus('GPS…');navigator.geolocation.getCurrentPosition(setLocation,err=>{setStatus('STANDORT FEHLER');$('lastupdate').textContent='Standortfreigabe in Safari erlauben'}, {enableHighAccuracy:true,timeout:15000,maximumAge:60000})}
+$('locate').onclick=locate;$('refresh').onclick=fetchData;
+renderDial();new ResizeObserver(resize).observe(canvas);locate();setInterval(fetchData,5000);
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(console.warn);
+</script>
+</body></html>

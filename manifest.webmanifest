@@ -1,0 +1,17 @@
+{
+  "name": "SkyPeek Plane Radar",
+  "short_name": "SkyPeek",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#06130f",
+  "theme_color": "#06130f",
+  "description": "Live ADS-B Flugzeugradar",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
